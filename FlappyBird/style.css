@@ -56,20 +56,3 @@ body {
   font-size: 13px;
   color: #3a2b20;
 }
-
-.badge {
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: 10px;
-  font-weight: bold;
-  color: #fff;
-  font-size: 11px;
-}
-
-.badge.ghost {
-  background-color: #00b4d8;
-}
-
-.badge.ff {
-  background-color: #f77f00;
-}

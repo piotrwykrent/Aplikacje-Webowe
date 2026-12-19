@@ -10,13 +10,10 @@ const state = {
   getReady: 0,
   game: 1,
   falling: 2,
-  celebrating: 3,
-  over: 4,
+  over: 3,
 };
 
 let tickCount = 0;
-let isNewRecord = false;
-let celebrationTimerMs = 0;
 
 function loadImage(src) {
   const img = new Image();
@@ -111,250 +108,6 @@ const score = {
   },
 };
 
-const boosts = {
-  items: [],
-  ghostTimerMs: 0,
-  fastForward: {
-    active: false,
-    pointsLeft: 0,
-    tickMs: 0,
-  },
-
-  reset() {
-    this.items = [];
-    this.ghostTimerMs = 0;
-    this.fastForward.active = false;
-    this.fastForward.pointsLeft = 0;
-    this.fastForward.tickMs = 0;
-  },
-
-  spawn(x, y) {
-    const type = Math.random() < 0.55 ? "ghost" : "fastForward";
-    this.items.push({ x, y, type, r: 14 });
-  },
-
-  isInvulnerable() {
-    return this.ghostTimerMs > 0 || this.fastForward.active;
-  },
-
-  getSpeedMultiplier() {
-    return this.fastForward.active ? 4.5 : 1;
-  },
-
-  update() {
-    if (state.current !== state.game) return;
-
-    if (this.ghostTimerMs > 0) {
-      this.ghostTimerMs = Math.max(0, this.ghostTimerMs - STEP_MS);
-    }
-
-    if (this.fastForward.active) {
-      this.fastForward.tickMs += STEP_MS;
-      if (this.fastForward.tickMs >= 220) {
-        this.fastForward.tickMs = 0;
-        score.current += 1;
-        this.fastForward.pointsLeft -= 1;
-        playSound(SCORE_SND);
-
-        if (this.fastForward.pointsLeft <= 0) {
-          this.fastForward.active = false;
-          this.ghostTimerMs = Math.max(this.ghostTimerMs, 1500);
-        }
-      }
-    }
-
-    const speed = pipes.dx * this.getSpeedMultiplier();
-    const { cx, cy } = bird.getCenter();
-
-    for (let i = 0; i < this.items.length; i++) {
-      const item = this.items[i];
-      item.x -= speed;
-
-      const dist = Math.hypot(cx - item.x, cy - item.y);
-      if (dist < bird.radius + item.r) {
-        if (item.type === "ghost") {
-          this.ghostTimerMs = 5000;
-          playSound(SWOOSH_SND);
-        } else if (item.type === "fastForward") {
-          this.fastForward.active = true;
-          this.fastForward.pointsLeft = 5;
-          this.fastForward.tickMs = 0;
-          playSound(SWOOSH_SND);
-        }
-        this.items.splice(i, 1);
-        i--;
-        continue;
-      }
-
-      if (item.x + item.r < 0) {
-        this.items.splice(i, 1);
-        i--;
-      }
-    }
-  },
-
-  draw() {
-    for (const item of this.items) {
-      const pulse = Math.sin(tickCount * 0.12) * 2;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(item.x, item.y, item.r + pulse * 0.4, 0, Math.PI * 2);
-      ctx.fillStyle = item.type === "ghost" ? "#00b4d8" : "#f77f00";
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#ffffff";
-      ctx.stroke();
-
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 14px Arial";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(item.type === "ghost" ? "G" : ">>", item.x, item.y + 1);
-      ctx.restore();
-    }
-
-    if (this.fastForward.active && state.current === state.game) {
-      ctx.save();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 8; i++) {
-        const y = (i * 53 + tickCount * 7) % PLAYABLE_HEIGHT;
-        const x =
-          canvas.width - ((tickCount * 18 + i * 95) % (canvas.width + 80));
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + 45, y);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-  },
-};
-
-const flyingObstacles = {
-  items: [],
-
-  reset() {
-    this.items = [];
-  },
-
-  update() {
-    if (state.current !== state.game) return;
-
-    if (
-      score.current >= 2 &&
-      tickCount % 230 === 0 &&
-      !boosts.fastForward.active
-    ) {
-      this.items.push({
-        x: canvas.width + 25,
-        baseY: 75 + Math.random() * (PLAYABLE_HEIGHT - 160),
-        y: 150,
-        r: 12,
-        phase: Math.random() * Math.PI * 2,
-        dx: 3.1,
-      });
-    }
-
-    const { cx, cy } = bird.getCenter();
-    const mult = boosts.getSpeedMultiplier();
-
-    for (let i = 0; i < this.items.length; i++) {
-      const obs = this.items[i];
-      obs.x -= obs.dx * mult;
-      obs.phase += 0.08;
-      obs.y = obs.baseY + Math.sin(obs.phase) * 26;
-
-      if (!boosts.isInvulnerable()) {
-        const dist = Math.hypot(cx - obs.x, cy - obs.y);
-        if (dist < bird.radius + obs.r - 2) {
-          triggerCrash();
-          return;
-        }
-      }
-
-      if (obs.x + obs.r < -10) {
-        this.items.splice(i, 1);
-        i--;
-      }
-    }
-  },
-
-  draw() {
-    for (const obs of this.items) {
-      ctx.save();
-      if (boosts.isInvulnerable()) ctx.globalAlpha = 0.35;
-      ctx.translate(obs.x, obs.y);
-      ctx.rotate(tickCount * 0.15);
-
-      ctx.fillStyle = "#d62828";
-      ctx.strokeStyle = "#3a0000";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      const spikes = 8;
-      for (let i = 0; i < spikes * 2; i++) {
-        const radius = i % 2 === 0 ? obs.r + 3 : obs.r - 3;
-        const angle = (i * Math.PI) / spikes;
-        const px = Math.cos(angle) * radius;
-        const py = Math.sin(angle) * radius;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(0, 0, 4, 0, Math.PI * 2);
-      ctx.fillStyle = "#ffd166";
-      ctx.fill();
-      ctx.restore();
-    }
-  },
-};
-
-const confetti = {
-  particles: [],
-  colors: ["#ffbe0b", "#fb5607", "#ff006e", "#8338ec", "#3a86ff", "#06d6a0"],
-
-  spawn() {
-    this.particles = Array.from({ length: 65 }, () => ({
-      x: Math.random() * canvas.width,
-      y: Math.random() * -200,
-      w: 6 + Math.random() * 5,
-      h: 4 + Math.random() * 4,
-      vy: 1.5 + Math.random() * 2.5,
-      vx: (Math.random() - 0.5) * 1.8,
-      rot: Math.random() * Math.PI * 2,
-      vRot: (Math.random() - 0.5) * 0.2,
-      color: this.colors[Math.floor(Math.random() * this.colors.length)],
-    }));
-  },
-
-  update() {
-    for (const p of this.particles) {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.rot += p.vRot;
-      if (p.y > canvas.height) {
-        p.y = -10;
-        p.x = Math.random() * canvas.width;
-      }
-    }
-  },
-
-  draw() {
-    for (const p of this.particles) {
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-      ctx.restore();
-    }
-  },
-};
-
 const bird = {
   x: 60,
   y: 150,
@@ -385,9 +138,6 @@ const bird = {
     if (!img.complete || !img.naturalWidth) return;
 
     ctx.save();
-    if (boosts.ghostTimerMs > 0 && state.current === state.game) {
-      ctx.globalAlpha = 0.7;
-    }
     ctx.translate(this.x + this.w / 2, this.y + this.h / 2);
     ctx.rotate(this.rotation);
     ctx.drawImage(img, -this.w / 2, -this.h / 2, this.w, this.h);
@@ -395,8 +145,7 @@ const bird = {
   },
 
   update() {
-    const period =
-      state.current === state.getReady ? 10 : boosts.fastForward.active ? 2 : 5;
+    const period = state.current === state.getReady ? 10 : 5;
 
     if (state.current !== state.falling && state.current !== state.over) {
       if (tickCount % period === 0) {
@@ -410,30 +159,7 @@ const bird = {
       return;
     }
 
-    if (state.current === state.celebrating) {
-      const targetX = canvas.width / 2 - this.w / 2;
-      const targetY = 190;
-      this.x += (targetX - this.x) * 0.08;
-      this.y += (targetY - this.y) * 0.08;
-      this.rotation += 0.28;
-      celebrationTimerMs -= STEP_MS;
-      confetti.update();
-
-      if (celebrationTimerMs <= 0) {
-        this.rotation = 0;
-        state.current = state.over;
-      }
-      return;
-    }
-
     if (state.current === state.over) return;
-
-    if (state.current === state.game && boosts.fastForward.active) {
-      this.y += (170 - this.y) * 0.15;
-      this.velocity = 0;
-      this.rotation = 0;
-      return;
-    }
 
     this.velocity += this.gravity;
     this.y += this.velocity;
@@ -466,7 +192,6 @@ const bird = {
   },
 
   flap() {
-    if (boosts.fastForward.active) return;
     this.velocity = this.jump;
     playSound(FLAP_SND);
   },
@@ -477,20 +202,13 @@ const pipes = {
   w: 52,
   h: 320,
   dx: 2,
-  spawnedCount: 0,
 
   reset() {
     this.position = [];
-    this.spawnedCount = 0;
   },
 
   draw() {
     if (!pipeImg.complete || !pipeImg.naturalWidth) return;
-
-    ctx.save();
-    if (boosts.isInvulnerable() && state.current === state.game) {
-      ctx.globalAlpha = 0.35;
-    }
 
     for (const p of this.position) {
       const topY = p.topBottomY - this.h;
@@ -504,16 +222,12 @@ const pipes = {
 
       ctx.drawImage(pipeImg, p.x, bottomY, this.w, this.h);
     }
-    ctx.restore();
   },
 
   update() {
     if (state.current !== state.game) return;
 
-    const mult = boosts.getSpeedMultiplier();
-    const spawnInterval = boosts.fastForward.active ? 28 : 95;
-
-    if (tickCount % spawnInterval === 0) {
+    if (tickCount % 95 === 0) {
       const gap = 105 + Math.random() * 25;
       const minEdge = 45;
       const maxTopBottomY = PLAYABLE_HEIGHT - gap - minEdge;
@@ -525,41 +239,27 @@ const pipes = {
         gap,
         passed: false,
       });
-
-      this.spawnedCount++;
-      if (
-        !boosts.fastForward.active &&
-        this.spawnedCount % 3 === 0 &&
-        Math.random() < 0.75
-      ) {
-        boosts.spawn(canvas.width + this.w / 2, topBottomY + gap / 2);
-      }
     }
 
     const { cx, cy } = bird.getCenter();
 
     for (let i = 0; i < this.position.length; i++) {
       const p = this.position[i];
-      p.x -= this.dx * mult;
+      p.x -= this.dx;
 
-      if (!boosts.isInvulnerable()) {
-        const withinX =
-          cx + bird.radius > p.x && cx - bird.radius < p.x + this.w;
-        const hitsTop = cy - bird.radius < p.topBottomY;
-        const hitsBottom = cy + bird.radius > p.topBottomY + p.gap;
+      const withinX = cx + bird.radius > p.x && cx - bird.radius < p.x + this.w;
+      const hitsTop = cy - bird.radius < p.topBottomY;
+      const hitsBottom = cy + bird.radius > p.topBottomY + p.gap;
 
-        if (withinX && (hitsTop || hitsBottom)) {
-          triggerCrash();
-          return;
-        }
+      if (withinX && (hitsTop || hitsBottom)) {
+        triggerCrash();
+        return;
       }
 
       if (p.x + this.w < bird.x && !p.passed) {
         p.passed = true;
-        if (!boosts.fastForward.active) {
-          score.current += 1;
-          playSound(SCORE_SND);
-        }
+        score.current += 1;
+        playSound(SCORE_SND);
       }
 
       if (p.x + this.w <= 0) {
@@ -585,16 +285,14 @@ const ground = {
   },
   update() {
     if (state.current === state.game || state.current === state.getReady) {
-      const mult =
-        state.current === state.game ? boosts.getSpeedMultiplier() : 1;
-      this.x = (this.x - 2 * mult) % canvas.width;
+      this.x = (this.x - 2) % canvas.width;
     }
   },
 };
 
 const restartBtn = {
   x: canvas.width / 2 - 90,
-  y: 348,
+  y: 342,
   w: 180,
   h: 42,
   contains(mx, my) {
@@ -615,28 +313,15 @@ function triggerCrash() {
 
 function finishRun() {
   bgmPlayer.stop();
-  const prevBest = score.getBest();
-  isNewRecord = score.current > 0 && score.current > prevBest;
   score.saveRun(score.current);
-
-  if (isNewRecord) {
-    state.current = state.celebrating;
-    celebrationTimerMs = 3000;
-    confetti.spawn();
-    playSound(SCORE_SND);
-  } else {
-    state.current = state.over;
-  }
+  state.current = state.over;
 }
 
 function resetGame() {
   score.previousGame = score.lastRun;
   pipes.reset();
-  boosts.reset();
-  flyingObstacles.reset();
   bird.reset();
   score.current = 0;
-  isNewRecord = false;
   state.current = state.getReady;
   playSound(SWOOSH_SND);
 }
@@ -696,41 +381,6 @@ const ui = {
   draw() {
     drawScoreTopRight(score.current);
 
-    if (state.current === state.game) {
-      let badgeY = 14;
-      if (boosts.ghostTimerMs > 0) {
-        ctx.save();
-        ctx.fillStyle = "rgba(0, 180, 216, 0.9)";
-        drawRoundedRect(10, badgeY, 118, 24, 6);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.font = "bold 12px Arial";
-        ctx.textAlign = "left";
-        ctx.fillText(
-          `DUCH: ${(boosts.ghostTimerMs / 1000).toFixed(1)}s`,
-          18,
-          badgeY + 16,
-        );
-        ctx.restore();
-        badgeY += 30;
-      }
-      if (boosts.fastForward.active) {
-        ctx.save();
-        ctx.fillStyle = "rgba(247, 127, 0, 0.95)";
-        drawRoundedRect(10, badgeY, 138, 24, 6);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.font = "bold 12px Arial";
-        ctx.textAlign = "left";
-        ctx.fillText(
-          `FAST FORWARD (+${boosts.fastForward.pointsLeft})`,
-          18,
-          badgeY + 16,
-        );
-        ctx.restore();
-      }
-    }
-
     if (state.current === state.getReady) {
       if (getReadyImg.complete && getReadyImg.naturalWidth) {
         ctx.drawImage(getReadyImg, canvas.width / 2 - 184 / 2, 75, 184, 267);
@@ -738,40 +388,14 @@ const ui = {
       return;
     }
 
-    if (state.current === state.celebrating) {
-      confetti.draw();
-      ctx.save();
-      ctx.textAlign = "center";
-      ctx.font = "bold 26px Arial";
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = "#000";
-      ctx.fillStyle = "#ffd166";
-      ctx.strokeText("NOWY REKORD!", canvas.width / 2, 120);
-      ctx.fillText("NOWY REKORD!", canvas.width / 2, 120);
-      ctx.restore();
-      return;
-    }
-
     if (state.current === state.over) {
-      if (isNewRecord) confetti.draw();
-
       ctx.save();
       if (gameOverImg.complete && gameOverImg.naturalWidth) {
-        ctx.drawImage(gameOverImg, canvas.width / 2 - 96, 26, 192, 42);
-      }
-
-      if (isNewRecord) {
-        ctx.textAlign = "center";
-        ctx.font = "bold 16px Arial";
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#000";
-        ctx.fillStyle = "#ffd166";
-        ctx.strokeText("GRATULACJE! NOWY REKORD!", canvas.width / 2, 88);
-        ctx.fillText("GRATULACJE! NOWY REKORD!", canvas.width / 2, 88);
+        ctx.drawImage(gameOverImg, canvas.width / 2 - 96, 30, 192, 42);
       }
 
       ctx.fillStyle = "rgba(0, 0, 0, 0.68)";
-      drawRoundedRect(32, 98, canvas.width - 64, 236, 10);
+      drawRoundedRect(32, 90, canvas.width - 64, 236, 10);
       ctx.fill();
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 2;
@@ -780,13 +404,13 @@ const ui = {
       ctx.textAlign = "center";
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 17px Arial";
-      ctx.fillText(`Wynik gry: ${score.lastRun}`, canvas.width / 2, 124);
+      ctx.fillText(`Wynik gry: ${score.lastRun}`, canvas.width / 2, 116);
 
       ctx.fillStyle = "#ffd166";
       ctx.fillText(
         `Najlepszy wynik: ${score.getBest()}`,
         canvas.width / 2,
-        149,
+        141,
       );
 
       ctx.fillStyle = "#d9d9d9";
@@ -794,18 +418,18 @@ const ui = {
       ctx.fillText(
         `Poprzednia gra: ${score.previousGame}`,
         canvas.width / 2,
-        172,
+        164,
       );
 
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 15px Arial";
-      ctx.fillText("Top 5 wyników:", canvas.width / 2, 200);
+      ctx.fillText("Top 5 wyników:", canvas.width / 2, 192);
 
       ctx.font = "14px Arial";
       for (let i = 0; i < 5; i++) {
         const val =
           score.bestScores[i] !== undefined ? score.bestScores[i] : "-";
-        ctx.fillText(`${i + 1}. ${val}`, canvas.width / 2, 222 + i * 21);
+        ctx.fillText(`${i + 1}. ${val}`, canvas.width / 2, 214 + i * 21);
       }
 
       ctx.fillStyle = "#e86101";
@@ -843,8 +467,6 @@ function draw() {
   }
 
   pipes.draw();
-  boosts.draw();
-  flyingObstacles.draw();
   ground.draw();
   bird.draw();
   ui.draw();
@@ -854,11 +476,6 @@ function update() {
   bird.update();
   ground.update();
   pipes.update();
-  boosts.update();
-  flyingObstacles.update();
-  if (state.current === state.over && isNewRecord) {
-    confetti.update();
-  }
   tickCount++;
 }
 

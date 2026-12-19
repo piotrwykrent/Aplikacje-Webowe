@@ -1,0 +1,83 @@
+
+@email="student1@example.com"
+@password="Test1234."
+@token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MiwiZW1haWwiOiJzdHVkZW50MUBleGFtcGxlLmNvbSIsImlhdCI6MTc5NjYzOTk5NiwiZXhwIjoxNzk2NjQzNTk2fQ.yRC1I0KQqyCb_-2hijNCz0lLv20zHmQqyPkbWLNXxCs
+
+#Rejestracja
+####################################
+POST http://127.0.0.1:3003/api/register
+Content-Type: application/json
+
+{
+    "email": {{email}},
+    "password": {{password}}
+}
+
+
+# Logowanie
+####################################
+POST http://127.0.0.1:3003/api/login
+Content-Type: application/json
+
+{
+    "email": {{email}},
+    "password": {{password}}
+}
+
+
+# Dodaj ksaizke
+####################################
+POST http://127.0.0.1:3001/api/books
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "title": "Wladca Pierscieni: Druzyna Pierscienia",
+    "author": "J.R.R. Tolkien",
+    "year": 1954
+}
+
+
+# Pokaz wszystkie ksiazki
+####################################
+GET http://127.0.0.1:3001/api/books
+
+# Pokaz ksaizke po id
+####################################
+GET http://127.0.0.1:3001/api/books/1
+
+# Dodaj zamowienie
+####################################
+POST http://127.0.0.1:3002/api/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "userId": 3,
+    "bookId": 3,
+    "quantity": 3
+}
+
+#Pokaz zamowienie po id uzytkownika
+####################################
+GET http://127.0.0.1:3002/api/orders/1
+
+#Zaktualizuj zamowienie
+####################################
+PATCH http://127.0.0.1:3002/api/orders/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+    "quantity": 5
+}
+
+#Usun zamowienie
+####################################
+DELETE http://127.0.0.1:3002/api/orders/1
+Authorization: Bearer {{token}}
+
+#Usun ksaizke
+####################################
+DELETE http://127.0.0.1:3001/api/books/1
+Authorization: Bearer {{token}}
